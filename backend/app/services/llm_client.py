@@ -33,54 +33,62 @@ class LLMClient:
         2. If 404, try /api/chat
         """
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            # ---- Try /api/generate ----
-            gen_url = f"{self.base_url}/api/generate"
-            gen_payload: Dict[str, Any] = {
-                "model": self.model,
-                "prompt": prompt,
-                "temperature": temperature,
-                "stream": False,
-            }
+            try:
+                # ---- Try /api/generate ----
+                gen_url = f"{self.base_url}/api/generate"
+                gen_payload: Dict[str, Any] = {
+                    "model": self.model,
+                    "prompt": prompt,
+                    "temperature": temperature,
+                    "stream": False,
+                }
 
-            logger.debug("LLM generate via /api/generate")
-            resp = await client.post(gen_url, json=gen_payload)
+                logger.debug("LLM generate via /api/generate")
+                resp = await client.post(gen_url, json=gen_payload)
 
-            if resp.status_code == 404:
-                logger.warning("Ollama /api/generate returned 404. Falling back to /api/chat.")
-            else:
-                resp.raise_for_status()
-                data = resp.json()
-                # Common Ollama response format:
-                # {"model":"...", "created_at":"...", "response":"...", "done":true, ...}
-                text = data.get("response", "")
-                logger.debug("LLM /api/generate response length=%d, status=%d", len(text), resp.status_code)
-                return text
+                if resp.status_code == 404:
+                    logger.warning("Ollama /api/generate returned 404. Falling back to /api/chat.")
+                else:
+                    resp.raise_for_status()
+                    data = resp.json()
+                    # Common Ollama response format:
+                    # {"model":"...", "created_at":"...", "response":"...", "done":true, ...}
+                    text = data.get("response", "")
+                    logger.debug("LLM /api/generate response length=%d, status=%d", len(text), resp.status_code)
+                    return text
+            except httpx.ReadTimeout:
+                logger.error("LLM /api/generate timed out after %s seconds", self.timeout)
+                raise
 
             # ---- Fallback: /api/chat ----
-            chat_url = f"{self.base_url}/api/chat"
-            chat_payload: Dict[str, Any] = {
-                "model": self.model,
-                "messages": [
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": temperature,
-                "stream": False,
-            }
+            try:
+                chat_url = f"{self.base_url}/api/chat"
+                chat_payload: Dict[str, Any] = {
+                    "model": self.model,
+                    "messages": [
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": temperature,
+                    "stream": False,
+                }
 
-            logger.debug("LLM generate via /api/chat fallback")
-            resp = await client.post(chat_url, json=chat_payload)
-            resp.raise_for_status()
-            data = resp.json()
+                logger.debug("LLM generate via /api/chat fallback")
+                resp = await client.post(chat_url, json=chat_payload)
+                resp.raise_for_status()
+                data = resp.json()
 
-            # Typical Ollama chat response:
-            # {
-            #   "model": "...",
-            #   "created_at": "...",
-            #   "message": {"role": "assistant", "content": "..."},
-            #   "done": true,
-            #   ...
-            # }
-            message = data.get("message") or {}
-            text = message.get("content", "") or data.get("response", "")
-            logger.debug("LLM /api/chat response length=%d, status=%d", len(text), resp.status_code)
-            return text
+                # Typical Ollama chat response:
+                # {
+                #   "model": "...",
+                #   "created_at": "...",
+                #   "message": {"role": "assistant", "content": "..."},
+                #   "done": true,
+                #   ...
+                # }
+                message = data.get("message") or {}
+                text = message.get("content", "") or data.get("response", "")
+                logger.debug("LLM /api/chat response length=%d, status=%d", len(text), resp.status_code)
+                return text
+            except httpx.ReadTimeout:
+                logger.error("LLM /api/generate timed out after %s seconds", self.timeout)
+                raise
