@@ -1,0 +1,121 @@
+services:
+  # ------------------------
+  # Backend (FastAPI + RAG pipeline)
+  # ------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: trusted_rag_backend
+    environment:
+      # Qdrant
+      QDRANT_URL: "http://qdrant:6333"
+      QDRANT_COLLECTION: "documents"
+
+      # LLM / Ollama (generation only in v2)
+      LLM_BASE_URL: "http://ollama:11434"
+      # 👇 make sure this matches `ollama list`
+      LLM_MODEL_NAME: "llama3.2:1b"
+
+      # Local embeddings via sentence-transformers
+      EMBEDDING_MODEL_NAME: "sentence-transformers/all-MiniLM-L6-v2"
+
+      # RAG pipeline tuning
+      RETRIEVAL_TOP_K: 10
+      FACTUAL_SCORE_THRESHOLD: 0.8
+      MAX_RETRIES: 1
+
+      # Redis / ingestion queue
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      INGESTION_QUEUE_NAME: "ingestion_jobs"
+
+      # Timeouts
+      LLM_TIMEOUT_SECONDS: 60
+      QDRANT_TIMEOUT_SECONDS: 5
+
+    ports:
+      - "8000:8000"
+    depends_on:
+      - qdrant
+      - ollama
+      - redis
+
+  # ------------------------
+  # UI (Streamlit)
+  # ------------------------
+  ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: trusted_rag_ui
+    environment:
+      BACKEND_URL: "http://backend:8000"
+    ports:
+      - "8501:8501"
+    depends_on:
+      - backend
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    container_name: trusted_rag_worker
+    environment:
+      # Qdrant
+      QDRANT_URL: "http://qdrant:6333"
+      QDRANT_COLLECTION: "documents"
+
+      # LLM / Ollama (if worker ever uses LLM later)
+      LLM_BASE_URL: "http://ollama:11434"
+      LLM_MODEL_NAME: "llama3.2:1b"
+
+      # Local embeddings
+      EMBEDDING_MODEL_NAME: "sentence-transformers/all-MiniLM-L6-v2"
+
+      # Redis / queue
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      INGESTION_QUEUE_NAME: "ingestion_jobs"
+
+      # Timeouts
+      LLM_TIMEOUT_SECONDS: 60
+      QDRANT_TIMEOUT_SECONDS: 5
+    depends_on:
+      - qdrant
+      - ollama
+      - redis
+
+  # ------------------------
+  # Vector DB (Qdrant)
+  # ------------------------
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: trusted_rag_qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # ------------------------
+  # Ollama (LLM server)
+  # ------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: trusted_rag_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Default command is fine; ensure it's serving on 0.0.0.0:11434 or '--host 0.0.0.0'
+    command: ["serve"]
+
+  redis:
+    image: redis:7-alpine
+    container_name: trusted_rag_redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  qdrant_data:
+  ollama_data:
