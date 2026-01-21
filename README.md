@@ -138,13 +138,17 @@ MAX_RETRIES=1
 docker-compose build
 ```
 
-### 4. Initialize Ollama (first run) TODO: Add this as automated by docker for run check
+### 4. Initialize Ollama (first run) TODO: Add this as automated by docker for run check, running docker-compose up with ollama like docker exec -it trusted_rag_ollama bash | ollama list | ollama pull llama3.2:1b
 ```bash
 docker run -it -v ollama_data:/root/.ollama ollama/ollama:latest
 ollama pull llama3.2:1b
 ```
-
 ---
+
+## Running test
+```bash
+docker exec -it trusted_rag_backend python /app/scripts/smoke_test.py
+```
 
 ## Running the System
 
